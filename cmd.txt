@@ -1,1 +1,1 @@
-id; uptime; nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader
+echo V17MARK; date -Is; ls -la /tmp/.zzx.sh; tail -n 5 ~/.local/share/.gsvc/mx.log
