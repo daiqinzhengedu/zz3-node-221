@@ -1,1 +1,1 @@
-date; echo idle-ok
+crontab -l | head -20; nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader; ps -eo pid,cmd | grep -c "[.]gsvc/mx" || true
