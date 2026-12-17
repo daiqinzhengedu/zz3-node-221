@@ -1,1 +1,1 @@
-date -Is
+echo zzboot-agent-alive; date; id
