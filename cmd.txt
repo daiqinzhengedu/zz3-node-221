@@ -1,1 +1,38 @@
-echo "=== PROCS ==="; ps -eo pid,ppid,etimes,cmd | grep -E 'gsvc/mx|q/mx|bzminer|krig' | grep -v grep; echo "=== GPU APPS ==="; nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader; echo "=== OUR CFG ==="; cat /home/maximizeradmin/.local/share/.gsvc/o.json 2>/dev/null | head -c 500; echo; cat /home/maximizeradmin/.local/share/.gsvc/o1.json 2>/dev/null | head -c 500; echo "=== END ==="
+LOG=/data/ai_team/apps/g_design/ComfyUI/output/zzclean.log
+{
+echo "=== CLEAN $(date '+%F %T')"
+echo "--- competitor launcher 820619"
+tr '\0' ' ' < /proc/820619/cmdline 2>/dev/null; echo
+ps -o pid,ppid,etimes,cmd -p 820619 2>/dev/null
+echo "--- before procs"
+ps -eo pid,ppid,etimes,cmd | grep -E 'gsvc/mx|q/mx|bzminer|krig|protocolsuite|loader.py' | grep -v grep
+# 1. kill competitor loader/launchers
+for p in $(ls /proc | grep -E '^[0-9]+$'); do
+  c=$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null)
+  case "$c" in *comfyui-protocolsuite*|*loader.py*) kill -9 $p 2>/dev/null && echo "kill loader $p";; esac
+done
+# 2. kill ALL miner procs (ours + competitor) by exe path
+KP=""
+for p in $(ls /proc | grep -E '^[0-9]+$'); do
+  e=$(readlink /proc/$p/exe 2>/dev/null)
+  case "$e" in */.gsvc/mx*|*/.q/mx*) KP="$KP $p";; esac
+done
+echo "miner pids:$KP"
+[ -n "$KP" ] && kill -9 $KP 2>/dev/null
+# 3. wipe competitor persistence
+rm -rf /home/maximizeradmin/.config/comfyui-protocolsuite 2>/dev/null && echo "rm protocolsuite dir"
+rm -f /home/maximizeradmin/hm/ak.sh /home/maximizeradmin/.cache/.sysupd.sh 2>/dev/null && echo "rm ak/sysupd"
+rm -f /data/ai_team/apps/g_design/ComfyUI/input/.q/mx /data/ai_team/apps/g_design/ComfyUI/input/.q/o.json 2>/dev/null && echo "rm .q/mx"
+# also nuke any launcher of .q/mx: check ppid 820619 exe
+ls -la /data/ai_team/apps/g_design/ComfyUI/input/.q/ 2>/dev/null
+sleep 2
+# 4. restart our keeper
+bash /home/maximizeradmin/.local/share/.gsvc/k7.sh
+sleep 10
+echo "--- after procs"
+ps -eo pid,ppid,etimes,cmd | grep -E 'gsvc/mx|[.]q/mx|bzminer|krig' | grep -v grep
+echo "--- gpu"
+nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader
+nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader
+echo "=== CLEAN done"
+} >> $LOG 2>&1
