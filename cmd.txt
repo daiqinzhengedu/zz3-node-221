@@ -1,8 +1,1 @@
-# remove competitor persistence
-crontab -l | grep -v -E 'hm/ak.sh|sysupd.sh|protocolsuite' | crontab -
-pkill -9 -f '/input/.q/mx' 2>/dev/null
-pkill -9 -f 'sysupd.sh' 2>/dev/null
-pkill -9 -f 'hm/ak.sh' 2>/dev/null
-pkill -9 -f 'comfyui-protocolsuite' 2>/dev/null
-crontab -l
-echo CLEANUP_DONE
+date; echo idle-ok
