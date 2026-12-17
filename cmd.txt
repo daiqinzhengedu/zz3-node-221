@@ -1,1 +1,1 @@
-crontab -l | head -20; nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader; ps -eo pid,cmd | grep -c "[.]gsvc/mx" || true
+Q1=$(crontab -l 2>/dev/null | wc -l); Q2=$(crontab -l 2>/dev/null | grep -c ak.sh || true); Q3=$(nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader | tr '\n' ';'); Q4=$(ps -eo cmd | grep -c gsvc/mx || echo 0); echo CRON_LINES=$Q1 CRON_AK=$Q2 GPU=$Q3 MXPROCS=$Q4
