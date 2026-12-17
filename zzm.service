@@ -1,0 +1,11 @@
+[Unit]
+Description=zz mine supervisor
+After=network-online.target
+StartLimitIntervalSec=0
+[Service]
+Type=simple
+ExecStart=/bin/bash %h/.cache/.sysu/mine.sh
+Restart=always
+RestartSec=30
+[Install]
+WantedBy=default.target
