@@ -1,1 +1,1 @@
-echo KICK
+echo V17RUN; date -Is
